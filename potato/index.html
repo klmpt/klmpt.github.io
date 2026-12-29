@@ -4,9 +4,11 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Potato</title>
+<meta name="color-scheme" content="dark">
+<meta name="darkreader-lock">
 <style>
 * { box-sizing: border-box; }
-body { margin: 0; font: 16px Arial, sans-serif; background: white; color: black; }
+body { margin: 0; font: 16px Arial, sans-serif; background: #181818; color: #f5f5f5; color-scheme: dark; }
 main { max-width: 620px; margin: 48px auto; padding: 20px; text-align: center; }
 h1 { font-size: 64px; letter-spacing: -5px; margin: 0; }
 header p { margin: 0 0 36px; color: #777; font-size: 13px; }
@@ -29,8 +31,9 @@ button:hover, .upload:hover { background: black; color: white; }
 @keyframes zoom { from { transform: scale(.001); } to { transform: scale(1); } }
 body { background:#181818; color:#f5f5f5; }
 header p { margin: 4px 0 14px; color:#999; }
-.visits { display:inline-flex; align-items:center; justify-content:center; border:1px solid #484848; border-radius:7px; padding:6px 12px; margin:0 auto 30px; background:#222; }
-.visits img { display:block; width:auto; height:20px; filter:none; opacity:1; }
+.visits { display:flex; width:max-content; align-items:center; justify-content:center; border:1px solid #555; border-radius:6px; padding:7px 10px; margin:0 auto 30px; background:#242424; color:#eee; text-decoration:none; font-size:12px; gap:8px; }
+.visits img { display:block; width:auto; height:22px; filter:grayscale(1) !important; opacity:1; }
+.visits:hover { border-color:#999; }
 button, .upload { background:#181818; color:#eee; border-color:#555; }
 button:hover, .upload:hover { background:#eee; color:#181818; }
 #preview { border-color:#555; }
@@ -40,7 +43,7 @@ button:hover, .upload:hover { background:#eee; color:#181818; }
 </head>
 <body>
 <main>
-<header><h1>Potato</h1><p>by wissy</p><div class="visits"><img src="https://hits.sh/klmpt.github.io/potato.svg?label=visits&amp;color=222222&amp;labelColor=222222&amp;style=flat-square" alt="Visit counter" onerror="this.parentElement.hidden=true"></div></header>
+<header><h1>Potato</h1><p>by wissy</p><a class="visits" href="https://hits.sh/klmpt.github.io/potato/" target="_blank" rel="noopener" title="Visit statistics"><img data-darkreader-ignore src="https://hits.sh/klmpt.github.io/potato.svg?label=Visits&amp;color=blue&amp;labelColor=gray&amp;style=flat" alt="Visit statistics" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span hidden>Visit statistics ↗</span></a></header>
 <label class="upload">Upload photo<input id="file" type="file" accept="image/*" hidden></label>
 <div id="preview"><span>Drop a photo here.</span></div>
 <section id="controls" hidden>
