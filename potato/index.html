@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Potato</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px Arial, sans-serif; background: white; color: black; }
+main { max-width: 620px; margin: 48px auto; padding: 20px; text-align: center; }
+h1 { font-size: 64px; letter-spacing: -5px; margin: 0; }
+header p { margin: 0 0 36px; color: #777; font-size: 13px; }
+button, .upload { background: white; color: black; border: 1px solid black; padding: 10px 16px; font: inherit; cursor: pointer; }
+button:hover, .upload:hover { background: black; color: white; }
+#preview { margin: 24px 0; min-height: 220px; border: 1px dashed #bbb; display: grid; place-items: center; overflow: hidden; }
+#preview img { display: block; max-width: 100%; max-height: 52vh; image-rendering: auto; }
+#track { height: 36px; position: relative; margin: 18px 12px 0; touch-action: none; cursor: ew-resize; }
+#track::before { content: ''; position: absolute; top: 17px; left: 0; right: 0; height: 2px; background: #ccc; }
+#fill { position: absolute; top: 17px; left: 0; height: 2px; background: black; }
+#knob { position: absolute; top: 8px; width: 20px; height: 20px; border-radius: 50%; background: black; transform: translateX(-50%); }
+.labels { display: flex; justify-content: space-between; font-size: 12px; color: #777; }
+#status { font-size: 13px; margin: 18px 0; }
+.actions { display: flex; justify-content: center; gap: 8px; }
+[hidden] { display: none !important; }
+#doom { position: fixed; inset: 0; overflow: hidden; background: black; z-index: 10; }
+#doom img { position: absolute; width: 100%; height: 100%; object-fit: fill; image-rendering: auto; animation: zoom .65s ease-out forwards; }
+#fallen { position: fixed; z-index: 12; height: 20px; width: 20px; background: black; border: 2px solid white; border-radius: 50%; transition: top .65s cubic-bezier(.5,0,1,1); }
+#escape { position: fixed; bottom: 42px; left: 50%; transform: translateX(-50%); z-index: 13; display: flex; gap: 8px; }
+@keyframes zoom { from { transform: scale(.001); } to { transform: scale(1); } }
+</style>
+</head>
+<body>
+<main>
+<header><h1>Potato</h1><p>by wissy</p></header>
+<label class="upload">Upload photo<input id="file" type="file" accept="image/*" hidden></label>
+<div id="preview"><span>Drop a photo here.</span></div>
+<section id="controls" hidden>
+<div id="track" role="slider" tabindex="0" aria-label="Photo destruction" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+<div id="fill"></div><div id="knob"></div>
+</div>
+<div class="labels"><span>Normal</span><span>Potato</span></div>
+<p id="status">0% destroyed</p>
+<div class="actions"><button id="save">Save photo</button><button id="reset">Reset</button></div>
+</section>
+</main>
+<div id="doom" hidden><img alt="Extremely destroyed photo"></div>
+<div id="fallen" hidden></div>
+<div id="escape" hidden><button id="back">Undo disaster</button><button id="saveDoom">Save potato</button></div>
+<script>
+const $ = id => document.getElementById(id);
+const source = new Image();
+const canvas = document.createElement('canvas');
+const ctx = canvas.getContext('2d');
+const preview = new Image();
+let value = 0, ready = false, dragging = false, doomed = false, output = '', disaster = '';
+let objectURL, frame;
+function load(file) {
+  if (!file || !file.type.startsWith('image/')) return;
+  if (objectURL) URL.revokeObjectURL(objectURL);
+  objectURL = URL.createObjectURL(file);
+  source.onload = () => {
+    ready = true;
+    $('preview').replaceChildren(preview);
+    $('controls').hidden = false;
+    restore();
+  };
+  source.onerror = () => alert('Could not open this image.');
+  source.src = objectURL;
+}
+$('file').onchange = e => load(e.target.files[0]);
+$('preview').ondragover = e => e.preventDefault();
+$('preview').ondrop = e => { e.preventDefault(); load(e.dataTransfer.files[0]); };
+// Content-aware resize: remove low-energy seams, then restore the aspect ratio.
+let cache = [], cachedSource = '';
+function transpose(im) {
+  const {w,h,d}=im, out=new Uint8ClampedArray(d.length);
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) out.set(d.subarray((y*w+x)*4,(y*w+x)*4+4),(x*h+y)*4);
+  return {w:h,h:w,d:out};
+}
+function carve(im, target) {
+  let {w,h,d}=im;
+  while(w>target && w>2) {
+    const cost=new Float32Array(w*h), parent=new Int8Array(w*h);
+    const diff=(a,b)=>Math.abs(d[a]-d[b])+Math.abs(d[a+1]-d[b+1])+Math.abs(d[a+2]-d[b+2]);
+    for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+      const i=y*w+x, l=Math.max(0,x-1), r=Math.min(w-1,x+1);
+      let e=diff((y*w+l)*4,(y*w+r)*4)+diff((Math.max(0,y-1)*w+x)*4,(Math.min(h-1,y+1)*w+x)*4);
+      if(x===0||x===w-1) e+=40;
+      if(y) {
+        let best=x, prev=(y-1)*w;
+        if(cost[prev+l]<cost[prev+best]) best=l;
+        if(cost[prev+r]<cost[prev+best]) best=r;
+        parent[i]=best-x; e+=cost[prev+best];
+      }
+      cost[i]=e;
+    }
+    let x=0; for(let j=1;j<w;j++) if(cost[(h-1)*w+j]<cost[(h-1)*w+x]) x=j;
+    const out=new Uint8ClampedArray((w-1)*h*4);
+    for(let y=h-1;y>=0;y--) {
+      const start=y*w*4, dest=y*(w-1)*4;
+      out.set(d.subarray(start,start+x*4),dest);
+      out.set(d.subarray(start+(x+1)*4,start+w*4),dest+x*4);
+      x+=parent[y*w+x];
+    }
+    d=out; w--;
+  }
+  return {w,h,d};
+}
+function compress(amount) {
+  const ratio=Math.min(1,320/Math.max(source.naturalWidth,source.naturalHeight));
+  const W=Math.max(1,Math.round(source.naturalWidth*ratio)), H=Math.max(1,Math.round(source.naturalHeight*ratio));
+  if(cachedSource!==source.src) {
+    canvas.width=W; canvas.height=H; ctx.drawImage(source,0,0,W,H);
+    cache=[{w:W,h:H,d:ctx.getImageData(0,0,W,H).data}]; cachedSource=source.src;
+  }
+  if(!amount) { canvas.width=W*2; canvas.height=H*2; ctx.drawImage(source,0,0,W*2,H*2); return canvas.toDataURL('image/jpeg',.98); }
+  const step=Math.min(16,Math.max(1,Math.round(amount/10)));
+  for(let i=cache.length;i<=step;i++) {
+    const f=1-.047*i, prev=cache[i-1];
+    const a=carve(prev,Math.max(2,Math.round(W*f)));
+    cache.push(transpose(carve(transpose(a),Math.max(2,Math.round(H*(1-.038*i))))));
+  }
+  const im=cache[step], tmp=document.createElement('canvas'); tmp.width=im.w; tmp.height=im.h;
+  tmp.getContext('2d').putImageData(new ImageData(im.d,im.w,im.h),0,0);
+  canvas.width=W*2; canvas.height=H*2; ctx.imageSmoothingEnabled=true;
+  ctx.drawImage(tmp,0,0,canvas.width,canvas.height);
+  return canvas.toDataURL('image/jpeg',amount>100?.28:.88-amount*.004);
+}
+function render() {
+  if (!ready || doomed) return;
+  output = compress(value);
+  preview.src = output;
+  preview.style.width = Math.min(source.naturalWidth, $('preview').clientWidth) + 'px';
+  $('knob').style.left = value + '%';
+  $('fill').style.width = value + '%';
+  $('status').textContent = Math.round(value) + '% destroyed';
+  $('track').setAttribute('aria-valuenow', Math.round(value));
+}
+function setValue(n) {
+  value = Math.max(0, Math.min(100, n));
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(render);
+}
+function move(e) {
+  if (!dragging || doomed) return;
+  const r = $('track').getBoundingClientRect();
+  if (e.clientX > r.right + 8) { destroy(); return; }
+  setValue((e.clientX - r.left) / r.width * 100);
+}
+$('track').onpointerdown = e => {
+  if (!ready || doomed) return;
+  dragging = true;
+  $('track').setPointerCapture(e.pointerId);
+  move(e);
+};
+$('track').onpointermove = move;
+$('track').onpointerup = $('track').onpointercancel = () => dragging = false;
+$('track').onkeydown = e => {
+  if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  if (e.key === 'ArrowRight' && value >= 100) return destroy();
+  setValue(e.key === 'Home' ? 0 : e.key === 'End' ? 100 : value + (e.key === 'ArrowRight' ? 5 : -5));
+};
+function destroy() {
+  if (doomed || !ready) return;
+  doomed = true;
+  dragging = false;
+  const r = $('knob').getBoundingClientRect();
+  const img = $('doom').querySelector('img');
+  disaster = compress(160);
+  img.src = disaster;
+  $('doom').hidden = false;
+  $('fallen').style.left = Math.min(innerWidth - 24, r.left) + 'px';
+  $('fallen').style.top = r.top + 'px';
+  $('fallen').hidden = false;
+  $('escape').hidden = false;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    $('fallen').style.top = innerHeight - 24 + 'px';
+  }));
+}
+function restore() {
+  doomed = false;
+  dragging = false;
+  $('doom').hidden = $('fallen').hidden = $('escape').hidden = true;
+  setValue(0);
+}
+function save(url, name) {
+  if (!url) return;
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+}
+$('save').onclick = () => save(output, 'potato.jpg');
+$('saveDoom').onclick = () => save(disaster, 'ultimate-potato.jpg');
+$('reset').onclick = $('back').onclick = restore;
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && doomed) restore(); });
+</script>
+</body>
+</html>
