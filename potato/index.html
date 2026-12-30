@@ -51,19 +51,40 @@ button:hover, .upload:hover { background:#eee; color:#181818; }
 #tgDialog a.choice { background:#229ed9; color:white; border-color:#229ed9; }
 #tgDialog input { width:100%; padding:10px; text-align:center; background:#181818; color:white; border:1px solid #555; border-radius:6px; font:inherit; }
 #tgClose { float:right; padding:4px 10px; border-radius:5px; }
+.mode-switch { display:flex; justify-content:center; gap:6px; margin:18px 0 8px; }
+.mode-switch button[aria-pressed=true] { background:#eee; color:#181818; }
+#dial, #dial *, #dialValue { -webkit-user-select:none; -moz-user-select:none; user-select:none; -webkit-touch-callout:none; -webkit-tap-highlight-color:transparent; }
+#dial { width:min(280px,100%); aspect-ratio:1; margin:18px auto; position:relative; touch-action:none; }
+#dialPlate { position:absolute; inset:0; border:2px solid #777; border-radius:50%; background:#303030; box-shadow:inset 0 0 0 8px #222; }
+#dialPlate button { position:absolute; width:15%; height:15%; padding:0; border-radius:50%; background:#181818; color:white; border:2px solid #777; transform:translate(-50%,-50%); touch-action:none; font-weight:bold; }
+#dialPlate button:hover { border-color:white; }
+#dialCenter { position:absolute; inset:30%; border-radius:50%; background:#222; display:grid; place-items:center; pointer-events:none; font-size:12px; color:#aaa; }
+#dialStop { position:absolute; left:76%; top:81%; width:15%; height:5%; background:#ddd; border-radius:4px; transform:rotate(-35deg); pointer-events:none; }
+#dialValue { display:block; font:24px monospace; overflow-wrap:anywhere; margin:12px auto; }
+.dialActions { display:flex; justify-content:center; gap:8px; margin:10px 0; }
+#infinitePanel small { color:#aaa; }
+
+.visits { background:#242424; color:#aaa; border-color:#444; font-variant-numeric:tabular-nums; }
+.visits strong { color:#fff; }
 </style>
 </head>
 <body>
 <main>
-<header><h1>Potato</h1><p>by wissy</p><a class="visits" href="https://hits.sh/klmpt.github.io/potato/" target="_blank" rel="noopener" title="Visit statistics"><img data-darkreader-ignore src="https://hits.sh/klmpt.github.io/potato.svg?label=Visits&amp;color=blue&amp;labelColor=gray&amp;style=flat" alt="Visit statistics" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><span hidden>Visit statistics ↗</span></a><button class="telegram" id="tgOpen" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 3 2 11l5 2 2 6 4-4 5 4z M8 13l10-7-8 9-1 3z"/></svg> Join our Telegram · @wissysites</button></header>
+<header><h1>Potato</h1><p>by wissy</p><div class="visits" id="visits" hidden><span>Visits</span><strong id="visitCount"></strong><img id="visitBadge" hidden alt=""></div><button class="telegram" id="tgOpen" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 3 2 11l5 2 2 6 4-4 5 4z M8 13l10-7-8 9-1 3z"/></svg> Join our Telegram · @wissysites</button></header>
 <label class="upload">Upload photo<input id="file" type="file" accept="image/*" hidden></label>
 <div id="preview"><span>Drop a photo here.</span></div>
 <section id="controls" hidden>
-<div id="track" role="slider" tabindex="0" aria-label="Photo destruction" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+<div class="mode-switch"><button id="normalMode" aria-pressed="true">Classic</button><button id="infiniteMode" aria-pressed="false">∞ Infinite</button></div>
+<div id="classicPanel"><div id="track" role="slider" tabindex="0" aria-label="Photo destruction" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
 <div id="fill"></div><div id="knob"></div>
 </div>
 <div class="labels"><span>Normal</span><span>Potato</span></div>
-<p id="status">0% destroyed</p>
+</div><div id="infinitePanel" hidden>
+<output id="dialValue" aria-live="polite">0%</output>
+<div id="dial" aria-label="Rotary telephone dial"><div id="dialPlate"></div><div id="dialCenter">POTATO<br>TELEPHONE</div><div id="dialStop"></div></div>
+<small>Drag a digit clockwise to the stop, then release. Or tap a digit.</small>
+<div class="dialActions"><button id="dialBack">⌫</button><button id="dialClear">Clear</button></div>
+</div><p id="status">0% destroyed</p>
 <div class="actions"><button id="save">Save photo</button><button id="reset">Reset</button></div>
 </section>
 </main>
@@ -91,12 +112,24 @@ document.getElementById('tgCopy').onclick = async () => {
 };
 
 const $ = id => document.getElementById(id);
+// Keep the same counter key. Read its SVG as text, never inject remote markup.
+(async()=>{
+  const url='https://hits.sh/klmpt.github.io/potato.svg?label=Visits&color=blue&labelColor=gray&style=flat';
+  try {
+    const response=await fetch(url,{cache:'no-store'});
+    if(!response.ok) return;
+    const doc=new DOMParser().parseFromString(await response.text(),'image/svg+xml');
+    const candidates=[...doc.querySelectorAll('text,title')].map(e=>e.textContent.trim());
+    const count=candidates.reverse().find(t=>/^\d[\d,. ]*[kKmMbB]?$/.test(t));
+    if(count){$('visitCount').textContent=count;$('visits').hidden=false;}
+  } catch { /* No broken badge or statistics link. */ }
+})();
 const source = new Image();
 const canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d');
 const preview = new Image();
 let value = 0, ready = false, dragging = false, doomed = false, output = '', disaster = '';
-let objectURL, frame;
+let objectURL, frame, infinite = false, angle = null;
 function load(file) {
   if (!file || !file.type.startsWith('image/')) return;
   if (objectURL) URL.revokeObjectURL(objectURL);
@@ -114,7 +147,7 @@ $('file').onchange = e => load(e.target.files[0]);
 $('preview').ondragover = e => e.preventDefault();
 $('preview').ondrop = e => { e.preventDefault(); load(e.dataTransfer.files[0]); };
 // Content-aware resize: remove low-energy seams, then restore the aspect ratio.
-let cache = [], cachedSource = '';
+let cache = [], extremeCache = [], cachedSource = '';
 function transpose(im) {
   const {w,h,d}=im, out=new Uint8ClampedArray(d.length);
   for(let y=0;y<h;y++) for(let x=0;x<w;x++) out.set(d.subarray((y*w+x)*4,(y*w+x)*4+4),(x*h+y)*4);
@@ -154,7 +187,7 @@ function compress(amount) {
   const W=Math.max(1,Math.round(source.naturalWidth*ratio)), H=Math.max(1,Math.round(source.naturalHeight*ratio));
   if(cachedSource!==source.src) {
     canvas.width=W; canvas.height=H; ctx.drawImage(source,0,0,W,H);
-    cache=[{w:W,h:H,d:ctx.getImageData(0,0,W,H).data}]; cachedSource=source.src;
+    cache=[{w:W,h:H,d:ctx.getImageData(0,0,W,H).data}]; extremeCache=[]; cachedSource=source.src;
   }
   if(!amount) { canvas.width=W*2; canvas.height=H*2; ctx.drawImage(source,0,0,W*2,H*2); return canvas.toDataURL('image/jpeg',.98); }
   const step=Math.min(16,Math.max(1,Math.round(amount/10)));
@@ -167,23 +200,77 @@ function compress(amount) {
   tmp.getContext('2d').putImageData(new ImageData(im.d,im.w,im.h),0,0);
   canvas.width=W*2; canvas.height=H*2; ctx.imageSmoothingEnabled=true;
   ctx.drawImage(tmp,0,0,canvas.width,canvas.height);
-  return canvas.toDataURL('image/jpeg',amount>100?.28:.88-amount*.004);
+  if (amount > 160) {
+    // Repeat content-aware compression, never shift scanlines or corrupt colors.
+    const level=Math.min(9,Math.max(1,Math.ceil(Math.log2(amount/160)*.55)));
+    const work=document.createElement('canvas'), wc=work.getContext('2d');
+    const rw=Math.max(2,Math.round(W*.65)), rh=Math.max(2,Math.round(H*.65));
+    for(let i=extremeCache.length;i<level;i++) {
+      const prev=i?extremeCache[i-1]:cache[16];
+      work.width=prev.w; work.height=prev.h;
+      wc.putImageData(new ImageData(prev.d,prev.w,prev.h),0,0);
+      const scaled=document.createElement('canvas'); scaled.width=rw; scaled.height=rh;
+      const sc=scaled.getContext('2d'); sc.drawImage(work,0,0,rw,rh);
+      let pic={w:rw,h:rh,d:sc.getImageData(0,0,rw,rh).data};
+      // Alternating horizontal and vertical squashing exaggerates salient features.
+      const f=i%2===0?.60:.83, g=i%2===0?.85:.63;
+      pic=carve(pic,Math.max(2,Math.round(rw*f)));
+      pic=transpose(carve(transpose(pic),Math.max(2,Math.round(rh*g))));
+      extremeCache.push(pic);
+    }
+    const pic=extremeCache[level-1]; work.width=pic.w; work.height=pic.h;
+    wc.putImageData(new ImageData(pic.d,pic.w,pic.h),0,0);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(work,0,0,canvas.width,canvas.height);
+  }
+  return canvas.toDataURL('image/jpeg',amount>160?.92:amount>100?.28:.88-amount*.004);
 }
 function render() {
   if (!ready || doomed) return;
   output = compress(value);
   preview.src = output;
   preview.style.width = Math.min(source.naturalWidth, $('preview').clientWidth) + 'px';
-  $('knob').style.left = value + '%';
-  $('fill').style.width = value + '%';
+  $('knob').style.left = Math.min(100,value) + '%';
+  $('dialValue').textContent=String(Math.round(value))+'%';
+  $('fill').style.width = Math.min(100,value) + '%';
   $('status').textContent = Math.round(value) + '% destroyed';
-  $('track').setAttribute('aria-valuenow', Math.round(value));
+  $('track').setAttribute('aria-valuenow', Math.min(100,Math.round(value)));
 }
 function setValue(n) {
-  value = Math.max(0, Math.min(100, n));
+  value = Math.max(0, Math.min(infinite ? Number.MAX_SAFE_INTEGER : 100, Number.isFinite(n)?n:0));
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(render);
 }
+function switchMode(next) {
+  infinite=next;
+  $('classicPanel').hidden=next; $('infinitePanel').hidden=!next;
+  $('normalMode').setAttribute('aria-pressed',String(!next));
+  $('infiniteMode').setAttribute('aria-pressed',String(next));
+  setValue(value);
+}
+$('normalMode').onclick=()=>switchMode(false);
+$('infiniteMode').onclick=()=>switchMode(true);
+const dial=$('dial'), plate=$('dialPlate');
+dial.addEventListener('selectstart', e=>e.preventDefault());
+dial.addEventListener('dragstart', e=>e.preventDefault());
+dial.addEventListener('contextmenu', e=>e.preventDefault());
+let rotary=null;
+function appendDigit(d) { const next=Number(String(Math.round(value))+d); if(next<=Number.MAX_SAFE_INTEGER)setValue(next); }
+function pointerAngle(e) { const r=dial.getBoundingClientRect(); return Math.atan2(e.clientY-r.top-r.height/2,e.clientX-r.left-r.width/2)*180/Math.PI; }
+for(let i=0;i<10;i++) {
+  const digit=String((i+1)%10), position=20-i*28;
+  const rad=position*Math.PI/180, button=document.createElement('button');
+  button.textContent=digit; button.style.left=(50+38*Math.cos(rad))+'%'; button.style.top=(50+38*Math.sin(rad))+'%';
+  button.setAttribute('aria-label','Dial '+digit); plate.append(button);
+  button.onpointerdown=e=>{ if(rotary)return; e.preventDefault(); plate.style.transition='none'; rotary={digit,last:pointerAngle(e),turn:0,limit:Math.max(30,55-position),moved:false}; button.setPointerCapture(e.pointerId); };
+  button.onpointermove=e=>{ if(!rotary||!button.hasPointerCapture(e.pointerId))return; const a=pointerAngle(e); let delta=a-rotary.last; if(delta>180)delta-=360;if(delta< -180)delta+=360; rotary.last=a; rotary.turn=Math.max(0,Math.min(rotary.limit,rotary.turn+delta)); if(Math.abs(delta)>3||rotary.turn>8)rotary.moved=true; plate.style.transform=`rotate(${rotary.turn}deg)`; };
+  function release(e,cancel=false) { if(!rotary)return; const r=rotary; rotary=null; plate.style.transition='transform .45s cubic-bezier(.2,.8,.2,1)'; plate.style.transform='rotate(0deg)'; if(!cancel&&(!r.moved||r.turn>=r.limit-12))appendDigit(r.digit); }
+  button.onpointerup=e=>release(e); button.onpointercancel=e=>release(e,true); button.onlostpointercapture=e=>release(e,true);
+  button.onclick=e=>{if(e.detail===0)appendDigit(digit);};
+}
+$('dialBack').onclick=()=>setValue(Math.floor(value/10));
+$('dialClear').onclick=()=>setValue(0);
+dial.onkeydown=e=>{if(/^\d$/.test(e.key)){e.preventDefault();appendDigit(e.key);}else if(e.key==='Backspace'){e.preventDefault();setValue(Math.floor(value/10));}};
 function move(e) {
   if (!dragging || doomed) return;
   const r = $('track').getBoundingClientRect();
