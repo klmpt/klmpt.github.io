@@ -66,6 +66,20 @@ button:hover, .upload:hover { background:#eee; color:#181818; }
 
 .visits { background:#242424; color:#aaa; border-color:#444; font-variant-numeric:tabular-nums; }
 .visits strong { color:#fff; }
+.double-axis { display:grid; gap:14px; margin:18px auto; max-width:480px; text-align:left; }
+.double-axis label { display:grid; gap:6px; }
+.double-axis input { width:100%; accent-color:#eee; }
+.mode-switch {flex-wrap:wrap}
+#pressRig {width:100%;padding:12px 8px;display:grid;justify-items:center;overflow:hidden;background:#202020;}
+.pressPlate {width:94%;height:24px;border:1px solid #888;background:linear-gradient(#777,#333 45%,#555);border-radius:2px;box-shadow:0 3px 0 #111;}
+#pressPiston {width:22%;height:36px;background:linear-gradient(90deg,#444,#aaa,#555);border:1px solid #888;}
+#pressPhoto {display:grid;place-items:center;width:100%;overflow:hidden;transition:height .14s linear;}
+#pressPhoto img {width:auto;max-width:90%;max-height:100%;object-fit:fill;}
+#pressHold {touch-action:none;user-select:none;min-width:170px;margin:12px 0;}
+#pressHold:active {background:#eee;color:#181818;}
+#doom.press-burst img {animation:pressBurst .23s cubic-bezier(.15,.85,.25,1) both;}
+@keyframes pressBurst {from {transform:scale(.06,.015)} to {transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){#doom.press-burst img{animation:none}}
 </style>
 </head>
 <body>
@@ -74,7 +88,7 @@ button:hover, .upload:hover { background:#eee; color:#181818; }
 <label class="upload">Upload photo<input id="file" type="file" accept="image/*" hidden></label>
 <div id="preview"><span>Drop a photo here.</span></div>
 <section id="controls" hidden>
-<div class="mode-switch"><button id="normalMode" aria-pressed="true">Classic</button><button id="infiniteMode" aria-pressed="false">∞ Infinite</button></div>
+<div class="mode-switch"><button id="normalMode" aria-pressed="true">Classic</button><button id="infiniteMode" aria-pressed="false">∞ Infinite</button><button id="doubleMode" aria-pressed="false">Double</button><button id="pressMode" aria-pressed="false">Press</button></div>
 <div id="classicPanel"><div id="track" role="slider" tabindex="0" aria-label="Photo destruction" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
 <div id="fill"></div><div id="knob"></div>
 </div>
@@ -84,7 +98,7 @@ button:hover, .upload:hover { background:#eee; color:#181818; }
 <div id="dial" aria-label="Rotary telephone dial"><div id="dialPlate"></div><div id="dialCenter">POTATO<br>TELEPHONE</div><div id="dialStop"></div></div>
 <small>Drag a digit clockwise to the stop, then release. Or tap a digit.</small>
 <div class="dialActions"><button id="dialBack">⌫</button><button id="dialClear">Clear</button></div>
-</div><p id="status">0% destroyed</p>
+</div><div id="doublePanel" hidden><div class="double-axis"><label>Horizontal <output id="horizontalValue">0%</output><input id="horizontal" type="range" min="0" max="100" value="0"></label><label>Vertical <output id="verticalValue">0%</output><input id="vertical" type="range" min="0" max="100" value="0"></label></div></div><div id="pressPanel" hidden><button id="pressHold">Hold to crush</button><div class="labels"><span>Pressure</span><output id="pressValue">0%</output></div><progress id="pressMeter" max="100" value="0" style="width:100%;accent-color:#aaa"></progress></div><p id="status">0% destroyed</p>
 <div class="actions"><button id="save">Save photo</button><button id="reset">Reset</button></div>
 </section>
 </main>
@@ -128,6 +142,8 @@ function load(file) {
   if (objectURL) URL.revokeObjectURL(objectURL);
   objectURL = URL.createObjectURL(file);
   source.onload = () => {
+    initWorkers(file);
+    preview.src=source.src;
     ready = true;
     $('preview').replaceChildren(preview);
     $('controls').hidden = false;
@@ -140,88 +156,89 @@ $('file').onchange = e => load(e.target.files[0]);
 $('preview').ondragover = e => e.preventDefault();
 $('preview').ondrop = e => { e.preventDefault(); load(e.dataTransfer.files[0]); };
 // Content-aware resize: remove low-energy seams, then restore the aspect ratio.
-let cache = [], extremeCache = [], cachedSource = '';
-function transpose(im) {
-  const {w,h,d}=im, out=new Uint8ClampedArray(d.length);
-  for(let y=0;y<h;y++) for(let x=0;x<w;x++) out.set(d.subarray((y*w+x)*4,(y*w+x)*4+4),(x*h+y)*4);
-  return {w:h,h:w,d:out};
+const workerCode = "let source,sourceKey,limit=320;\nconst canvas=new OffscreenCanvas(1,1),ctx=canvas.getContext('2d');\nconst document={createElement:()=>new OffscreenCanvas(1,1)};\nfunction encode(quality){return canvas.convertToBlob({type:'image/jpeg',quality});}\nlet cache = [], extremeCache = [], cachedSource = '';\nfunction transpose(im) {\n  const {w,h,d}=im, out=new Uint8ClampedArray(d.length);\n  for(let y=0;y<h;y++) for(let x=0;x<w;x++) out.set(d.subarray((y*w+x)*4,(y*w+x)*4+4),(x*h+y)*4);\n  return {w:h,h:w,d:out};\n}\nfunction carve(im, target) {\n  let {w,h,d}=im;\n  while(w>target && w>2) {\n    const cost=new Float32Array(w*h), parent=new Int8Array(w*h);\n    const diff=(a,b)=>Math.abs(d[a]-d[b])+Math.abs(d[a+1]-d[b+1])+Math.abs(d[a+2]-d[b+2]);\n    for(let y=0;y<h;y++) for(let x=0;x<w;x++) {\n      const i=y*w+x, l=Math.max(0,x-1), r=Math.min(w-1,x+1);\n      let e=diff((y*w+l)*4,(y*w+r)*4)+diff((Math.max(0,y-1)*w+x)*4,(Math.min(h-1,y+1)*w+x)*4);\n      if(x===0||x===w-1) e+=40;\n      if(y) {\n        let best=x, prev=(y-1)*w;\n        if(cost[prev+l]<cost[prev+best]) best=l;\n        if(cost[prev+r]<cost[prev+best]) best=r;\n        parent[i]=best-x; e+=cost[prev+best];\n      }\n      cost[i]=e;\n    }\n    let x=0; for(let j=1;j<w;j++) if(cost[(h-1)*w+j]<cost[(h-1)*w+x]) x=j;\n    const out=new Uint8ClampedArray((w-1)*h*4);\n    for(let y=h-1;y>=0;y--) {\n      const start=y*w*4, dest=y*(w-1)*4;\n      out.set(d.subarray(start,start+x*4),dest);\n      out.set(d.subarray(start+(x+1)*4,start+w*4),dest+x*4);\n      x+=parent[y*w+x];\n    }\n    d=out; w--;\n  }\n  return {w,h,d};\n}\nfunction compress(amount) {\n  const {W,H}=initBase();\n  if(!amount) { canvas.width=W*2; canvas.height=H*2; ctx.drawImage(source,0,0,W*2,H*2); return encode(.98); }\n  const step=Math.min(16,Math.max(1,Math.round(amount/10)));\n  for(let i=cache.length;i<=step;i++) {\n    const f=1-.047*i, prev=cache[i-1];\n    const a=carve(prev,Math.max(2,Math.round(W*f)));\n    cache.push(transpose(carve(transpose(a),Math.max(2,Math.round(H*(1-.038*i))))));\n  }\n  const im=cache[step], tmp=document.createElement('canvas'); tmp.width=im.w; tmp.height=im.h;\n  tmp.getContext('2d').putImageData(new ImageData(im.d,im.w,im.h),0,0);\n  canvas.width=W*2; canvas.height=H*2; ctx.imageSmoothingEnabled=true;\n  ctx.drawImage(tmp,0,0,canvas.width,canvas.height);\n  if (amount > 160) {\n    // Repeat content-aware compression, never shift scanlines or corrupt colors.\n    const level=Math.min(9,Math.max(1,Math.ceil(Math.log2(amount/160)*.55)));\n    const work=document.createElement('canvas'), wc=work.getContext('2d');\n    const rw=Math.max(2,Math.round(W*.65)), rh=Math.max(2,Math.round(H*.65));\n    for(let i=extremeCache.length;i<level;i++) {\n      const prev=i?extremeCache[i-1]:cache[16];\n      work.width=prev.w; work.height=prev.h;\n      wc.putImageData(new ImageData(prev.d,prev.w,prev.h),0,0);\n      const scaled=document.createElement('canvas'); scaled.width=rw; scaled.height=rh;\n      const sc=scaled.getContext('2d'); sc.drawImage(work,0,0,rw,rh);\n      let pic={w:rw,h:rh,d:sc.getImageData(0,0,rw,rh).data};\n      // Alternating horizontal and vertical squashing exaggerates salient features.\n      const f=i%2===0?.60:.83, g=i%2===0?.85:.63;\n      pic=carve(pic,Math.max(2,Math.round(rw*f)));\n      pic=transpose(carve(transpose(pic),Math.max(2,Math.round(rh*g))));\n      extremeCache.push(pic);\n    }\n    const pic=extremeCache[level-1]; work.width=pic.w; work.height=pic.h;\n    wc.putImageData(new ImageData(pic.d,pic.w,pic.h),0,0);\n    ctx.clearRect(0,0,canvas.width,canvas.height);\n    ctx.drawImage(work,0,0,canvas.width,canvas.height);\n  }\n  return encode(amount>160?.92:amount>100?.28:.88-amount*.004);\n}\nlet doubleMode=false, axisCache=new Map(), axisSource='';\nasync function compressDouble(x,y) {\n  if(!x&&!y)return compress(0);\n  initBase();\n  if(axisSource!==sourceKey){axisCache.clear();axisSource=sourceKey;}\n  const base=cache[0], key=x+':'+y;\n  if(axisCache.has(key))return axisCache.get(key);\n  const w=Math.max(2,Math.round(base.w*(1-.82*x/100))), h=Math.max(2,Math.round(base.h*(1-.82*y/100)));\n  let im=carve(base,w);\n  im=transpose(carve(transpose(im),h));\n  const tmp=document.createElement('canvas');tmp.width=im.w;tmp.height=im.h;\n  tmp.getContext('2d').putImageData(new ImageData(im.d,im.w,im.h),0,0);\n  canvas.width=base.w*2;canvas.height=base.h*2;\n  ctx.drawImage(tmp,0,0,canvas.width,canvas.height);\n  const result=await encode(.95);\n  if(axisCache.size>=24)axisCache.delete(axisCache.keys().next().value);\n  axisCache.set(key,result);return result;\n}\n\nfunction initBase(){\n  const ratio=Math.min(1,limit/Math.max(source.width,source.height));\n  const W=Math.max(1,Math.round(source.width*ratio)), H=Math.max(1,Math.round(source.height*ratio));\n  if(cachedSource!==sourceKey) {\n    canvas.width=W; canvas.height=H; ctx.drawImage(source,0,0,W,H);\n    cache=[{w:W,h:H,d:ctx.getImageData(0,0,W,H).data}]; extremeCache=[]; cachedSource=sourceKey;\n  }\n  return {W,H};\n}\n\nlet pressCache=[];\nfunction pressImage(pressure){\n initBase(); const base=cache[0]; if(!pressCache.length)pressCache=[base];\n const step=Math.min(20,Math.round(pressure/5));\n for(let i=pressCache.length;i<=step;i++){\n const prev=pressCache[i-1],h=Math.max(2,Math.round(base.h*(1-.042*i))),w=Math.max(2,Math.round(base.w*(1-.018*i)));\n pressCache.push(transpose(carve(transpose(carve(prev,w)),h)));\n }\n const im=pressCache[step],tmp=new OffscreenCanvas(im.w,im.h);\n tmp.getContext('2d').putImageData(new ImageData(im.d,im.w,im.h),0,0);\n canvas.width=base.w*2;canvas.height=base.h*2;ctx.drawImage(tmp,0,0,canvas.width,canvas.height);return encode(.95);\n}\nonmessage=async({data:m})=>{try{\n if(m.init){if(source)source.close();source=await createImageBitmap(m.file);limit=m.limit;sourceKey=String(m.generation);pressCache=[];postMessage({init:true});return;}\n const blob=await (m.mode==='press'||m.mode==='pressdoom'?pressImage(m.p):m.mode==='double'?compressDouble(m.x,m.y):compress(m.p));\n postMessage({id:m.id,blob});\n }catch(e){postMessage({id:m.id,error:String(e)});}};\n";
+const workerURL=URL.createObjectURL(new Blob([workerCode],{type:'text/javascript'}));
+let generation=0, serial=0, wanted=0, lanes=[], settleTimer, displayed=0, savePending=null;
+function initWorkers(file){
+ generation++; wanted=++serial; displayed=0; savePending=null; clearTimeout(settleTimer);
+ for(const lane of lanes)lane.worker.terminate();
+ lanes=[140,320].map(limit=>{
+ const lane={worker:new Worker(workerURL),busy:true,pending:null};
+ lane.worker.onmessage=({data:m})=>{
+ lane.busy=false;
+ if(m.blob && m.id===wanted && (limit===320 || displayed!==m.id)){
+ const url=URL.createObjectURL(m.blob);
+ if(lane.job.mode.endsWith('doom')){if(disaster.startsWith('blob:'))URL.revokeObjectURL(disaster);disaster=url;$('doom').querySelector('img').src=url;}
+ else {if(output.startsWith('blob:'))URL.revokeObjectURL(output);output=url;preview.src=url;}
+ if(limit===320){displayed=m.id;if(savePending){const name=savePending;savePending=null;saveCurrent(name);}}
+ }
+ if(m.error)console.error(m.error);
+ pump(lane);
+ };
+ lane.worker.postMessage({init:true,file,limit,generation});return lane;
+ });
 }
-function carve(im, target) {
-  let {w,h,d}=im;
-  while(w>target && w>2) {
-    const cost=new Float32Array(w*h), parent=new Int8Array(w*h);
-    const diff=(a,b)=>Math.abs(d[a]-d[b])+Math.abs(d[a+1]-d[b+1])+Math.abs(d[a+2]-d[b+2]);
-    for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
-      const i=y*w+x, l=Math.max(0,x-1), r=Math.min(w-1,x+1);
-      let e=diff((y*w+l)*4,(y*w+r)*4)+diff((Math.max(0,y-1)*w+x)*4,(Math.min(h-1,y+1)*w+x)*4);
-      if(x===0||x===w-1) e+=40;
-      if(y) {
-        let best=x, prev=(y-1)*w;
-        if(cost[prev+l]<cost[prev+best]) best=l;
-        if(cost[prev+r]<cost[prev+best]) best=r;
-        parent[i]=best-x; e+=cost[prev+best];
-      }
-      cost[i]=e;
-    }
-    let x=0; for(let j=1;j<w;j++) if(cost[(h-1)*w+j]<cost[(h-1)*w+x]) x=j;
-    const out=new Uint8ClampedArray((w-1)*h*4);
-    for(let y=h-1;y>=0;y--) {
-      const start=y*w*4, dest=y*(w-1)*4;
-      out.set(d.subarray(start,start+x*4),dest);
-      out.set(d.subarray(start+(x+1)*4,start+w*4),dest+x*4);
-      x+=parent[y*w+x];
-    }
-    d=out; w--;
-  }
-  return {w,h,d};
+function pump(lane){if(!lane.busy&&lane.pending){lane.busy=true;lane.job=lane.pending;lane.pending=null;lane.worker.postMessage(lane.job);}}
+function queue(lane,job){if(!lane)return;lane.pending=job;pump(lane);}
+function requestImage(job,fast=false){
+ clearTimeout(settleTimer);job.id=wanted=++serial;
+ if(lanes[1])lanes[1].pending=null;
+ if(lanes[0])lanes[0].pending=null;
+ if(fast){queue(lanes[0],job);settleTimer=setTimeout(()=>queue(lanes[1],job),110);}
+ else queue(lanes[1],job);
 }
-function compress(amount) {
-  const ratio=Math.min(1,320/Math.max(source.naturalWidth,source.naturalHeight));
-  const W=Math.max(1,Math.round(source.naturalWidth*ratio)), H=Math.max(1,Math.round(source.naturalHeight*ratio));
-  if(cachedSource!==source.src) {
-    canvas.width=W; canvas.height=H; ctx.drawImage(source,0,0,W,H);
-    cache=[{w:W,h:H,d:ctx.getImageData(0,0,W,H).data}]; extremeCache=[]; cachedSource=source.src;
-  }
-  if(!amount) { canvas.width=W*2; canvas.height=H*2; ctx.drawImage(source,0,0,W*2,H*2); return canvas.toDataURL('image/jpeg',.98); }
-  const step=Math.min(16,Math.max(1,Math.round(amount/10)));
-  for(let i=cache.length;i<=step;i++) {
-    const f=1-.047*i, prev=cache[i-1];
-    const a=carve(prev,Math.max(2,Math.round(W*f)));
-    cache.push(transpose(carve(transpose(a),Math.max(2,Math.round(H*(1-.038*i))))));
-  }
-  const im=cache[step], tmp=document.createElement('canvas'); tmp.width=im.w; tmp.height=im.h;
-  tmp.getContext('2d').putImageData(new ImageData(im.d,im.w,im.h),0,0);
-  canvas.width=W*2; canvas.height=H*2; ctx.imageSmoothingEnabled=true;
-  ctx.drawImage(tmp,0,0,canvas.width,canvas.height);
-  if (amount > 160) {
-    // Repeat content-aware compression, never shift scanlines or corrupt colors.
-    const level=Math.min(9,Math.max(1,Math.ceil(Math.log2(amount/160)*.55)));
-    const work=document.createElement('canvas'), wc=work.getContext('2d');
-    const rw=Math.max(2,Math.round(W*.65)), rh=Math.max(2,Math.round(H*.65));
-    for(let i=extremeCache.length;i<level;i++) {
-      const prev=i?extremeCache[i-1]:cache[16];
-      work.width=prev.w; work.height=prev.h;
-      wc.putImageData(new ImageData(prev.d,prev.w,prev.h),0,0);
-      const scaled=document.createElement('canvas'); scaled.width=rw; scaled.height=rh;
-      const sc=scaled.getContext('2d'); sc.drawImage(work,0,0,rw,rh);
-      let pic={w:rw,h:rh,d:sc.getImageData(0,0,rw,rh).data};
-      // Alternating horizontal and vertical squashing exaggerates salient features.
-      const f=i%2===0?.60:.83, g=i%2===0?.85:.63;
-      pic=carve(pic,Math.max(2,Math.round(rw*f)));
-      pic=transpose(carve(transpose(pic),Math.max(2,Math.round(rh*g))));
-      extremeCache.push(pic);
-    }
-    const pic=extremeCache[level-1]; work.width=pic.w; work.height=pic.h;
-    wc.putImageData(new ImageData(pic.d,pic.w,pic.h),0,0);
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    ctx.drawImage(work,0,0,canvas.width,canvas.height);
-  }
-  return canvas.toDataURL('image/jpeg',amount>160?.92:amount>100?.28:.88-amount*.004);
+function saveCurrent(name){
+ if(!ready)return;
+ if(pressMode){
+   const img=doomed?$('doom').querySelector('img'):preview;
+   if(!img.complete||!img.naturalWidth){img.addEventListener('load',()=>saveCurrent(name),{once:true});return;}
+   const r=img.getBoundingClientRect();
+   const c=document.createElement('canvas');
+   const ratio=Math.min(2,1600/Math.max(1,r.width,r.height));
+   c.width=Math.max(1,Math.round(r.width*ratio));c.height=Math.max(1,Math.round(r.height*ratio));
+   c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+   save(c.toDataURL('image/jpeg',.95),name);return;
+ }
+ if(displayed===wanted)save(doomed?disaster:output,name);else savePending=name;
 }
+let doubleMode=false, pressMode=false, pressure=0, pressTimer=null;
+const rig=document.createElement('div');rig.id='pressRig';
+rig.innerHTML='<div id="pressPiston"></div><div class="pressPlate"></div><div id="pressPhoto"></div><div class="pressPlate"></div>';
+function stopPress(){const was=!!pressTimer;clearInterval(pressTimer);pressTimer=null;if(was&&ready&&pressMode&&!doomed)pressRender();}
+function pressRender(){
+  requestImage({mode:'press',p:pressure},!!pressTimer);
+  const width=Math.min($('preview').clientWidth*.85,380,source.naturalWidth);
+  const height=Math.max(18,Math.min(300,width*source.naturalHeight/source.naturalWidth)*(1-Math.min(125,pressure)*.0075));
+  preview.style.width=width+'px';preview.style.height=height+'px';
+  $('pressPhoto').style.height=height+'px';
+  $('pressPiston').style.height=(36+Math.min(pressure,150)*.65)+'px';
+  $('pressValue').textContent=pressure+'%';$('pressMeter').value=Math.min(100,pressure);
+  $('status').textContent=pressure+'% destroyed';
+}
+function startPress(){if(!ready||!pressMode||pressTimer||doomed)return;pressTimer=setInterval(()=>{pressure+=5;if(pressure>=150){pressBurst();return;}render();},180);}
+function pressBurst(){
+ doomed=true;stopPress();
+ const img=$('doom').querySelector('img');img.src=preview.src;
+ $('doom').classList.add('press-burst');$('doom').hidden=false;
+ $('fallen').hidden=true;$('escape').hidden=false;
+ requestImage({mode:'pressdoom',p:100});
+}
+const hold=$('pressHold');
+hold.onpointerdown=e=>{e.preventDefault();hold.setPointerCapture(e.pointerId);startPress();};
+hold.onpointerup=hold.onpointercancel=hold.onlostpointercapture=stopPress;
+hold.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();startPress();}};
+hold.onkeyup=stopPress;hold.onblur=stopPress;window.addEventListener('blur',stopPress);
 function render() {
   if (!ready || doomed) return;
-  output = compress(value);
-  preview.src = output;
+  if(pressMode){pressRender();return;}
+  if(doubleMode){
+    const x=Number($('horizontal').value),y=Number($('vertical').value);
+    requestImage({mode:'double',x,y},true);
+    $('horizontalValue').textContent=x+'%';$('verticalValue').textContent=y+'%';
+    preview.style.width=Math.min(source.naturalWidth,$('preview').clientWidth)+'px';
+    $('status').textContent='Horizontal '+x+'% · Vertical '+y+'%';return;
+  }
+  requestImage({mode:'classic',p:value},dragging);
   preview.style.width = Math.min(source.naturalWidth, $('preview').clientWidth) + 'px';
   $('knob').style.left = Math.min(100,value) + '%';
   $('dialValue').textContent=String(Math.round(value))+'%';
@@ -235,14 +252,21 @@ function setValue(n) {
   frame = requestAnimationFrame(render);
 }
 function switchMode(next) {
-  infinite=next;
-  $('classicPanel').hidden=next; $('infinitePanel').hidden=!next;
-  $('normalMode').setAttribute('aria-pressed',String(!next));
-  $('infiniteMode').setAttribute('aria-pressed',String(next));
+  stopPress(); pressMode=next==='press'; doubleMode=next==='double'; infinite=next===true;
+  preview.style.height='';
+  if(pressMode){$('preview').replaceChildren(rig);$('pressPhoto').append(preview);}else $('preview').replaceChildren(preview);
+  $('pressPanel').hidden=!pressMode;$('pressMode').setAttribute('aria-pressed',String(pressMode));
+  $('classicPanel').hidden=doubleMode||infinite||pressMode; $('infinitePanel').hidden=!infinite; $('doublePanel').hidden=!doubleMode;
+  $('doubleMode').setAttribute('aria-pressed',String(doubleMode));
+  $('normalMode').setAttribute('aria-pressed',String(!doubleMode&&!infinite&&!pressMode));
+  $('infiniteMode').setAttribute('aria-pressed',String(infinite));
   setValue(value);
 }
 $('normalMode').onclick=()=>switchMode(false);
 $('infiniteMode').onclick=()=>switchMode(true);
+$('doubleMode').onclick=()=>switchMode('double');
+$('pressMode').onclick=()=>switchMode('press');
+$('horizontal').oninput=$('vertical').oninput=()=>{cancelAnimationFrame(frame);frame=requestAnimationFrame(render);};
 const dial=$('dial'), plate=$('dialPlate');
 dial.addEventListener('selectstart', e=>e.preventDefault());
 dial.addEventListener('dragstart', e=>e.preventDefault());
@@ -277,7 +301,7 @@ $('track').onpointerdown = e => {
   move(e);
 };
 $('track').onpointermove = move;
-$('track').onpointerup = $('track').onpointercancel = () => dragging = false;
+$('track').onpointerup = $('track').onpointercancel = () => { dragging=false; if(!doomed)render(); };
 $('track').onkeydown = e => {
   if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
   e.preventDefault();
@@ -290,8 +314,8 @@ function destroy() {
   dragging = false;
   const r = $('knob').getBoundingClientRect();
   const img = $('doom').querySelector('img');
-  disaster = compress(160);
-  img.src = disaster;
+  img.src = output || source.src;
+  requestImage({mode:'doom',p:160});
   $('doom').hidden = false;
   $('fallen').style.left = Math.min(innerWidth - 24, r.left) + 'px';
   $('fallen').style.top = r.top + 'px';
@@ -303,8 +327,12 @@ function destroy() {
 }
 function restore() {
   doomed = false;
+  $('doom').classList.remove('press-burst');savePending=null;
   dragging = false;
   $('doom').hidden = $('fallen').hidden = $('escape').hidden = true;
+  stopPress();pressure=0;
+  if(pressMode){$('preview').replaceChildren(rig);$('pressPhoto').append(preview);}
+  $('horizontal').value=$('vertical').value=0;
   setValue(0);
 }
 function save(url, name) {
@@ -314,8 +342,8 @@ function save(url, name) {
   a.download = name;
   a.click();
 }
-$('save').onclick = () => save(output, 'potato.jpg');
-$('saveDoom').onclick = () => save(disaster, 'ultimate-potato.jpg');
+$('save').onclick = () => saveCurrent('potato.jpg');
+$('saveDoom').onclick = () => saveCurrent('ultimate-potato.jpg');
 $('reset').onclick = $('back').onclick = restore;
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && doomed) restore(); });
 </script>
