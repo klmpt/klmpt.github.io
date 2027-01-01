@@ -80,21 +80,23 @@ button:hover, .upload:hover { background:#eee; color:#181818; }
 #doom.press-burst img {animation:pressBurst .23s cubic-bezier(.15,.85,.25,1) both;}
 @keyframes pressBurst {from {transform:scale(.06,.015)} to {transform:scale(1)}}
 @media(prefers-reduced-motion:reduce){#doom.press-burst img{animation:none}}
-#customPanel {margin:18px auto;max-width:480px;}
-.customBounds {display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:left;}
-.customBounds label {display:grid;gap:6px;font-size:13px;color:#aaa;min-width:0;}
-.customBounds input {width:100%;min-width:0;background:#181818;color:#eee;border:1px solid #555;padding:10px;font:inherit;}
-#customSlider {width:100%;accent-color:#eee;margin:18px 0 6px;}
-#customError {color:#ddd;font-size:12px;}
+.newyear { margin:0 auto 18px; width:fit-content; max-width:100%; padding:8px 12px; border:1px solid #444; border-radius:6px; color:#aaa; font-size:12px; }
+.thanks { max-width:480px; margin:48px auto 12px; padding-top:20px; border-top:1px solid #383838; text-align:left; }
+.thanks h2 { margin:0 0 8px; font-size:18px; font-weight:500; }
+.thanks p { margin:0 0 14px; color:#999; font-size:12px; line-height:1.6; }
+.thanks-list { display:grid; gap:10px; }
+.thanks-item { display:flex; justify-content:space-between; gap:12px; padding:10px 0; border-bottom:1px solid #303030; font-size:13px; }
+.thanks-item a { color:#aaa; text-decoration:none; }
+.thanks-item a:hover { color:#fff; text-decoration:underline; }
 </style>
 </head>
 <body>
 <main>
-<header><h1>Potato</h1><p>by wissy</p><div class="visits" id="visits" hidden><img id="visitBadge" hidden alt="Visits" data-darkreader-ignore></div><button class="telegram" id="tgOpen" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 3 2 11l5 2 2 6 4-4 5 4z M8 13l10-7-8 9-1 3z"/></svg> Join our Telegram · @wissysites</button></header>
+<header><h1>Potato</h1><p>by wissy</p><div class="newyear">Happy New Year 2027 · Next stop: 50,000 visits</div><div class="visits" id="visits" hidden><img id="visitBadge" hidden alt="Visits" data-darkreader-ignore></div><button class="telegram" id="tgOpen" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M22 3 2 11l5 2 2 6 4-4 5 4z M8 13l10-7-8 9-1 3z"/></svg> Join our Telegram · @wissysites</button></header>
 <label class="upload">Upload photo<input id="file" type="file" accept="image/*" hidden></label>
 <div id="preview"><span>Drop a photo here.</span></div>
 <section id="controls" hidden>
-<div class="mode-switch"><button id="normalMode" aria-pressed="true">Classic</button><button id="infiniteMode" aria-pressed="false">∞ Infinite</button><button id="doubleMode" aria-pressed="false">Double</button><button id="pressMode" aria-pressed="false">Press</button><button id="customMode" aria-pressed="false">Custom</button></div>
+<div class="mode-switch"><button id="normalMode" aria-pressed="true">Classic</button><button id="infiniteMode" aria-pressed="false">∞ Infinite</button><button id="doubleMode" aria-pressed="false">Double</button><button id="pressMode" aria-pressed="false">Press</button></div>
 <div id="classicPanel"><div id="track" role="slider" tabindex="0" aria-label="Photo destruction" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
 <div id="fill"></div><div id="knob"></div>
 </div>
@@ -104,8 +106,18 @@ button:hover, .upload:hover { background:#eee; color:#181818; }
 <div id="dial" aria-label="Rotary telephone dial"><div id="dialPlate"></div><div id="dialCenter">POTATO<br>TELEPHONE</div><div id="dialStop"></div></div>
 <small>Drag a digit clockwise to the stop, then release. Or tap a digit.</small>
 <div class="dialActions"><button id="dialBack">⌫</button><button id="dialClear">Clear</button></div>
-</div><div id="doublePanel" hidden><div class="double-axis"><label>Horizontal <output id="horizontalValue">0%</output><input id="horizontal" type="range" min="0" max="100" value="0"></label><label>Vertical <output id="verticalValue">0%</output><input id="vertical" type="range" min="0" max="100" value="0"></label></div></div><div id="pressPanel" hidden><button id="pressHold">Hold to crush</button><div class="labels"><span>Pressure</span><output id="pressValue">0%</output></div><progress id="pressMeter" max="100" value="0" style="width:100%;accent-color:#aaa"></progress></div><div id="customPanel" hidden><div class="customBounds"><label>From (%)<input id="customMin" type="number" min="0" max="1000000000" step="1" value="0"></label><label>To (%)<input id="customMax" type="number" min="1" max="1000000000" step="1" value="500"></label></div><p id="customError" role="status" hidden>Enter whole numbers with From smaller than To (0–1,000,000,000).</p><input id="customSlider" type="range" min="0" max="500" step="1" value="0" aria-label="Custom destruction"><div class="labels"><span id="customLow">0%</span><span id="customHigh">500%</span></div></div><p id="status">0% destroyed</p>
+</div><div id="doublePanel" hidden><div class="double-axis"><label>Horizontal <output id="horizontalValue">0%</output><input id="horizontal" type="range" min="0" max="100" value="0"></label><label>Vertical <output id="verticalValue">0%</output><input id="vertical" type="range" min="0" max="100" value="0"></label></div></div><div id="pressPanel" hidden><button id="pressHold">Hold to crush</button><div class="labels"><span>Pressure</span><output id="pressValue">0%</output></div><progress id="pressMeter" max="100" value="0" style="width:100%;accent-color:#aaa"></progress></div><p id="status">0% destroyed</p>
 <div class="actions"><button id="save">Save photo</button><button id="reset">Reset</button></div>
+</section>
+<section class="thanks" aria-labelledby="thanksTitle">
+<h2 id="thanksTitle">Thanks</h2>
+<p>Special thanks to everyone helping Potato reach more people.</p>
+<div class="thanks-list">
+<div class="thanks-item"><strong>Михаил</strong><span>Original creator · <a href="https://www.tiktok.com/@mihail9191991" target="_blank" rel="noopener">@mihail9191991</a></span></div>
+<div class="thanks-item"><strong>бабафон</strong><a href="https://www.tiktok.com/@babofon12345" target="_blank" rel="noopener">@babofon12345</a></div>
+<div class="thanks-item"><strong>балалайка</strong><a href="https://www.tiktok.com/@balalaikoo" target="_blank" rel="noopener">@balalaikoo</a></div>
+</div>
+<p style="margin-top:14px">Огромная благодарность бабафону и балалайке за то, что помогают делать сайт популярнее!</p>
 </section>
 </main>
 <div id="doom" hidden><img alt="Extremely destroyed photo"></div>
@@ -135,8 +147,8 @@ const $ = id => document.getElementById(id);
 // Use the original image endpoint without a cross-origin fetch.
 const badge = $('visitBadge');
 badge.onload = () => { badge.hidden = false; $('visits').hidden = false; };
-badge.onerror = () => { badge.hidden=true; $('visits').hidden=false; $('visits').textContent='Visits unavailable'; };
-badge.src = 'https://hits.sh/klmpt.github.io/potato.svg?label=visits&color=000000&labelColor=000000';
+badge.onerror = () => { $('visits').hidden = true; };
+badge.src = 'https://hits.sh/klmpt.github.io/potato.svg?label=visits&color=242424&labelColor=242424&style=flat-square';
 const source = new Image();
 const canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d');
@@ -208,15 +220,6 @@ function saveCurrent(name){
  if(displayed===wanted)save(doomed?disaster:output,name);else savePending=name;
 }
 let doubleMode=false, pressMode=false, pressure=0, pressTimer=null;
-let customMode=false, customMin=0, customMax=500;
-try {const saved=JSON.parse(localStorage.getItem('potato.customRange'));if(Array.isArray(saved)&&Number.isSafeInteger(saved[0])&&Number.isSafeInteger(saved[1])&&saved[0]>=0&&saved[1]>saved[0]&&saved[1]<=1000000000){customMin=saved[0];customMax=saved[1];}}catch{}
-$('customMin').value=customMin;$('customMax').value=customMax;
-function syncCustom(){const slider=$('customSlider');slider.min=customMin;slider.max=customMax;slider.value=Math.max(customMin,Math.min(customMax,value));$('customLow').textContent=customMin+'%';$('customHigh').textContent=customMax+'%';}
-function updateCustom(){const a=$('customMin').valueAsNumber,b=$('customMax').valueAsNumber;const valid=Number.isSafeInteger(a)&&Number.isSafeInteger(b)&&a>=0&&b>a&&b<=1000000000;$('customError').hidden=valid;if(!valid)return;customMin=a;customMax=b;try{localStorage.setItem('potato.customRange',JSON.stringify([a,b]));}catch{}syncCustom();if(customMode)setValue(value);}
-$('customMin').oninput=$('customMax').oninput=updateCustom;
-$('customSlider').oninput=()=>{dragging=true;setValue(Number($('customSlider').value));};
-$('customSlider').onchange=$('customSlider').onpointerup=$('customSlider').onpointercancel=$('customSlider').onblur=()=>{if(customMode&&dragging){dragging=false;cancelAnimationFrame(frame);render();}};
-syncCustom();
 const rig=document.createElement('div');rig.id='pressRig';
 rig.innerHTML='<div id="pressPiston"></div><div class="pressPlate"></div><div id="pressPhoto"></div><div class="pressPlate"></div>';
 function stopPress(){const was=!!pressTimer;clearInterval(pressTimer);pressTimer=null;if(was&&ready&&pressMode&&!doomed)pressRender();}
@@ -258,28 +261,25 @@ function render() {
   $('knob').style.left = Math.min(100,value) + '%';
   $('dialValue').textContent=String(Math.round(value))+'%';
   $('fill').style.width = Math.min(100,value) + '%';
-  if(customMode)$('customSlider').value=value;
   $('status').textContent = Math.round(value) + '% destroyed';
   $('track').setAttribute('aria-valuenow', Math.min(100,Math.round(value)));
 }
 function setValue(n) {
-  value = Math.max(customMode?customMin:0, Math.min(customMode?customMax:infinite ? Number.MAX_SAFE_INTEGER : 100, Number.isFinite(n)?n:0));
+  value = Math.max(0, Math.min(infinite ? Number.MAX_SAFE_INTEGER : 100, Number.isFinite(n)?n:0));
   cancelAnimationFrame(frame);
   frame = requestAnimationFrame(render);
 }
 function switchMode(next) {
-  stopPress(); dragging=false; customMode=next==='custom'; pressMode=next==='press'; doubleMode=next==='double'; infinite=next===true;
+  stopPress(); pressMode=next==='press'; doubleMode=next==='double'; infinite=next===true;
   preview.style.height='';
   if(pressMode){$('preview').replaceChildren(rig);$('pressPhoto').append(preview);}else $('preview').replaceChildren(preview);
   $('pressPanel').hidden=!pressMode;$('pressMode').setAttribute('aria-pressed',String(pressMode));
-  $('classicPanel').hidden=doubleMode||infinite||pressMode||customMode; $('infinitePanel').hidden=!infinite; $('doublePanel').hidden=!doubleMode;
+  $('classicPanel').hidden=doubleMode||infinite||pressMode; $('infinitePanel').hidden=!infinite; $('doublePanel').hidden=!doubleMode;
   $('doubleMode').setAttribute('aria-pressed',String(doubleMode));
-  $('normalMode').setAttribute('aria-pressed',String(!doubleMode&&!infinite&&!pressMode&&!customMode));
+  $('normalMode').setAttribute('aria-pressed',String(!doubleMode&&!infinite&&!pressMode));
   $('infiniteMode').setAttribute('aria-pressed',String(infinite));
-  $('customPanel').hidden=!customMode;$('customMode').setAttribute('aria-pressed',String(customMode));if(customMode)syncCustom();
   setValue(value);
 }
-$('customMode').onclick=()=>switchMode('custom');
 $('normalMode').onclick=()=>switchMode(false);
 $('infiniteMode').onclick=()=>switchMode(true);
 $('doubleMode').onclick=()=>switchMode('double');
